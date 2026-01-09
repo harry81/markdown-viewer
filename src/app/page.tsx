@@ -1,9 +1,9 @@
 "use client";
 
-import { useState, useEffect, useMemo } from 'react';
+import { useState, useEffect, useMemo, useRef } from 'react';
 import { marked } from 'marked';
 import DOMPurify from 'dompurify';
-import { Palette, Code, Download, FileType } from 'lucide-react';
+import { Palette, Code, Download, FileType, Bold, Italic, Strikethrough, Link as LinkIcon, Heading2, Pilcrow, Quote, List, ListOrdered } from 'lucide-react';
 
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
@@ -26,6 +26,8 @@ import {
 } from '@/components/ui/dialog';
 import { Label } from '@/components/ui/label';
 import '@/styles/markdown-theme.css';
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
+
 
 const initialMarkdown = `# 마크다운 실시간 뷰어
 
@@ -40,12 +42,12 @@ const initialMarkdown = `# 마크다운 실시간 뷰어
 
 ### 예제 코드
 
-\`\`\`javascript
+\'\'\'javascript
 function greet(name) {
   return \`Hello, \${name}!\`;
 }
 console.log(greet('World'));
-\`\`\`
+\'\'\'
 
 > 인용문도 멋지게 표시됩니다.
 
@@ -61,6 +63,7 @@ export default function Home() {
   const [customCss, setCustomCss] = useState('');
   const [theme, setTheme] = useState<Theme>('light');
   const [isClient, setIsClient] = useState(false);
+  const textareaRef = useRef<HTMLTextAreaElement>(null);
 
   useEffect(() => {
     setIsClient(true);
@@ -68,7 +71,6 @@ export default function Home() {
 
   const parsedHtml = useMemo(() => {
     if (!isClient) return '';
-    // This check is important because DOMPurify uses DOM APIs.
     const rawHtml = marked.parse(markdown) as string;
     return DOMPurify.sanitize(rawHtml);
   }, [markdown, isClient]);
@@ -120,6 +122,153 @@ export default function Home() {
     document.body.removeChild(link);
     URL.revokeObjectURL(url);
   }
+
+  const applyStyle = (style: 'bold' | 'italic' | 'strike' | 'h2' | 'p' | 'quote' | 'code' | 'ul' | 'ol' | 'link') => {
+    const textarea = textareaRef.current;
+    if (!textarea) return;
+
+    const start = textarea.selectionStart;
+    const end = textarea.selectionEnd;
+    const selectedText = markdown.substring(start, end);
+
+    let prefix = '';
+    let suffix = '';
+    let textToInsert = selectedText;
+
+    switch (style) {
+      case 'bold':
+        prefix = '**';
+        suffix = '**';
+        break;
+      case 'italic':
+        prefix = '*';
+        suffix = '*';
+        break;
+      case 'strike':
+        prefix = '~~';
+        suffix = '~~';
+        break;
+      case 'h2':
+        prefix = '## ';
+        break;
+      case 'p':
+        prefix = '';
+        suffix = '\n\n';
+        break;
+      case 'quote':
+        prefix = '> ';
+        break;
+      case 'code':
+        if (selectedText.includes('\n')) {
+          prefix = '```\n';
+          suffix = '\n```';
+        } else {
+          prefix = '`';
+          suffix = '`';
+        }
+        break;
+      case 'ul':
+        prefix = '- ';
+        break;
+      case 'ol':
+        prefix = '1. ';
+        break;
+      case 'link':
+        prefix = '[';
+        suffix = '](url)';
+        break;
+    }
+    
+    let newText;
+    if (selectedText) {
+      newText = `${markdown.substring(0, start)}${prefix}${selectedText}${suffix}${markdown.substring(end)}`;
+      setMarkdown(newText);
+      setTimeout(() => {
+        textarea.focus();
+        textarea.setSelectionRange(start + prefix.length, start + prefix.length + selectedText.length);
+      }, 0);
+    } else {
+        const currentLineStart = markdown.lastIndexOf('\n', start - 1) + 1;
+        const currentLineEnd = markdown.indexOf('\n', start);
+        const lineEndPos = currentLineEnd === -1 ? markdown.length : currentLineEnd;
+        const currentLine = markdown.substring(currentLineStart, lineEndPos);
+
+        newText = `${markdown.substring(0, currentLineStart)}${prefix}${currentLine}${suffix}${markdown.substring(lineEndPos)}`;
+        setMarkdown(newText);
+        setTimeout(() => {
+            textarea.focus();
+            const newCursorPos = currentLineStart + prefix.length + currentLine.length;
+            textarea.setSelectionRange(newCursorPos, newCursorPos);
+        }, 0);
+    }
+  };
+
+  const Toolbar = () => (
+    <div className="flex items-center gap-1 p-2 border-b bg-card">
+      <TooltipProvider>
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <Button variant="ghost" size="icon" onClick={() => applyStyle('bold')}><Bold className="w-4 h-4" /></Button>
+          </TooltipTrigger>
+          <TooltipContent>굵게</TooltipContent>
+        </Tooltip>
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <Button variant="ghost" size="icon" onClick={() => applyStyle('italic')}><Italic className="w-4 h-4" /></Button>
+          </TooltipTrigger>
+          <TooltipContent>기울임꼴</TooltipContent>
+        </Tooltip>
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <Button variant="ghost" size="icon" onClick={() => applyStyle('strike')}><Strikethrough className="w-4 h-4" /></Button>
+          </TooltipTrigger>
+          <TooltipContent>취소선</TooltipContent>
+        </Tooltip>
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <Button variant="ghost" size="icon" onClick={() => applyStyle('h2')}><Heading2 className="w-4 h-4" /></Button>
+          </TooltipTrigger>
+          <TooltipContent>제목2</TooltipContent>
+        </Tooltip>
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <Button variant="ghost" size="icon" onClick={() => applyStyle('p')}><Pilcrow className="w-4 h-4" /></Button>
+          </TooltipTrigger>
+          <TooltipContent>단락</TooltipContent>
+        </Tooltip>
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <Button variant="ghost" size="icon" onClick={() => applyStyle('quote')}><Quote className="w-4 h-4" /></Button>
+          </TooltipTrigger>
+          <TooltipContent>인용</TooltipContent>
+        </Tooltip>
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <Button variant="ghost" size="icon" onClick={() => applyStyle('ul')}><List className="w-4 h-4" /></Button>
+          </TooltipTrigger>
+          <TooltipContent>순서 없는 목록</TooltipContent>
+        </Tooltip>
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <Button variant="ghost" size="icon" onClick={() => applyStyle('ol')}><ListOrdered className="w-4 h-4" /></Button>
+          </TooltipTrigger>
+          <TooltipContent>순서 있는 목록</TooltipContent>
+        </Tooltip>
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <Button variant="ghost" size="icon" onClick={() => applyStyle('code')}><Code className="w-4 h-4" /></Button>
+          </TooltipTrigger>
+          <TooltipContent>코드</TooltipContent>
+        </Tooltip>
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <Button variant="ghost" size="icon" onClick={() => applyStyle('link')}><LinkIcon className="w-4 h-4" /></Button>
+          </TooltipTrigger>
+          <TooltipContent>링크</TooltipContent>
+        </Tooltip>
+      </TooltipProvider>
+    </div>
+  );
 
   return (
     <div className="flex flex-col h-screen bg-background text-foreground overflow-hidden">
@@ -183,13 +332,15 @@ export default function Home() {
       <main className="flex-1 grid md:grid-cols-2 gap-4 p-4 overflow-auto">
         <div className="flex flex-col gap-2 h-full">
           <Label htmlFor="markdown-input" className="font-semibold text-muted-foreground">Markdown 입력</Label>
-          <Card className="flex-1 h-full shadow-inner">
-            <CardContent className="p-0 h-full">
+          <Card className="flex-1 h-full shadow-inner flex flex-col">
+            <Toolbar />
+            <CardContent className="p-0 h-full flex-1">
               <Textarea
+                ref={textareaRef}
                 id="markdown-input"
                 value={markdown}
                 onChange={(e) => setMarkdown(e.target.value)}
-                className="h-full w-full resize-none border-0 rounded-lg p-4 font-code text-base focus-visible:ring-0 bg-card"
+                className="h-full w-full resize-none border-0 rounded-lg rounded-t-none p-4 font-code text-base focus-visible:ring-0 bg-card"
                 placeholder="여기에 마크다운을 입력하세요..."
               />
             </CardContent>
@@ -209,3 +360,5 @@ export default function Home() {
     </div>
   );
 }
+
+    
